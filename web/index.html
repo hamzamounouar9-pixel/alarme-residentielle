@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Alarme — équipe 9</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --bg: #121410;
+      --panel: #1c2118;
+      --line: #2e3628;
+      --text: #e7ecdf;
+      --muted: #8d9784;
+      --ok: #8fbf6a;
+      --warn: #e2b15a;
+      --alert: #e15b4c;
+      --arme: #d4783a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      padding: 20px 28px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: 0.02em; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+    .link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--ok); }
+    main {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 18px;
+      padding: 18px 28px 32px;
+    }
+    @media (max-width: 800px) {
+      main { grid-template-columns: 1fr; padding: 14px; }
+      header { padding: 16px; flex-direction: column; align-items: flex-start; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .statut {
+      font-size: 1.7rem;
+      font-weight: 700;
+      margin: 8px 0 4px;
+    }
+    .statut.desarme { color: var(--ok); }
+    .statut.arme { color: var(--arme); }
+    .statut.temporisation { color: var(--warn); }
+    .statut.alerte { color: var(--alert); }
+    .mesure {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+      font-size: 0.95rem;
+    }
+    .mesure span { color: var(--muted); }
+    button {
+      width: 100%;
+      margin-top: 10px;
+      border: 0;
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #14160f;
+    }
+    #btnArmer { background: var(--arme); }
+    #btnDesarmer { background: var(--ok); }
+    button:disabled { opacity: 0.45; cursor: default; }
+    h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; }
+    .heures {
+      display: grid;
+      grid-template-columns: repeat(24, 1fr);
+      gap: 3px;
+      align-items: end;
+      height: 120px;
+      margin-top: 8px;
+    }
+    .barre {
+      background: #3d4a34;
+      border-radius: 3px 3px 0 0;
+      min-height: 3px;
+    }
+    .barre.has { background: var(--alert); }
+    .axe { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.75rem; margin-top: 6px; }
+    ul { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; }
+    li {
+      display: grid;
+      grid-template-columns: 132px 1fr;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.9rem;
+    }
+    time { color: var(--muted); white-space: nowrap; }
+    .vide { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Alarme résidentielle</h1>
+      <div class="sub">Équipe 9 · college-universel/equipe9 · historique SQLite</div>
+    </div>
+    <div class="link"><span id="dot" class="dot"></span><span id="lien">Connexion…</span></div>
+  </header>
+  <main>
+    <section class="card">
+      <div class="sub">Statut</div>
+      <div id="statut" class="statut desarme">—</div>
+      <div id="evenement" class="sub">En attente de l'ESP32</div>
+      <div class="mesure"><span>Porte</span><strong id="porte">—</strong></div>
+      <div class="mesure"><span>Mouvement</span><strong id="mouvement">—</strong></div>
+      <button id="btnArmer" disabled>Armer</button>
+      <button id="btnDesarmer" disabled>Désarmer</button>
+    </section>
+    <section class="card">
+      <h2>Intrusions — 24 dernières heures</h2>
+      <div id="heures" class="heures"></div>
+      <div class="axe"><span>−24 h</span><span>maintenant</span></div>
+      <h2 style="margin-top:22px">Historique</h2>
+      <div id="base" class="sub">Chargement de la base…</div>
+      <ul id="historique"><li class="vide">Aucun événement pour l'instant.</li></ul>
+    </section>
+  </main>
+  <script>
+    const T_MESURES = "college-universel/equipe9/mesures";
+    const T_COMMANDE = "college-universel/equipe9/commande";
+    const T_ETAT = "college-universel/equipe9/etat";
+    const el = (id) => document.getElementById(id);
+    const libelle = {
+      desarme: "Désarmé",
+      arme: "Armé",
+      temporisation: "Temporisation",
+      alerte: "Alerte"
+    };
+
+    function afficher(events) {
+      const ul = el("historique");
+      if (!events.length) {
+        ul.innerHTML = '<li class="vide">Aucun événement pour l\'instant.</li>';
+      } else {
+        ul.innerHTML = events.slice(0, 40).map((e) => {
+          const h = new Date(e.horodatage).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          return `<li><time>${h}</time><span>${e.resume}</span></li>`;
+        }).join("");
+      }
+      const maintenant = Date.now();
+      const comptes = Array(24).fill(0);
+      events.forEach((e) => {
+        if (!/alerte|porte ouverte|mouvement détecté|code errone/i.test(e.resume)) return;
+        const idx = 23 - Math.floor((maintenant - new Date(e.horodatage).getTime()) / 3600000);
+        if (idx >= 0 && idx < 24) comptes[idx]++;
+      });
+      const max = Math.max(1, ...comptes);
+      el("heures").innerHTML = comptes.map((n) =>
+        `<div class="barre${n ? " has" : ""}" style="height:${Math.max(4, (n / max) * 120)}px" title="${n}"></div>`
+      ).join("");
+    }
+
+    async function chargerHistorique() {
+      try {
+        const reponse = await fetch("http://127.0.0.1:8766/api/historique");
+        if (!reponse.ok) throw new Error("api");
+        const data = await reponse.json();
+        el("base").textContent = data.evenements.length + " événement(s) dans data/alarme.db";
+        afficher(data.evenements);
+      } catch {
+        el("base").textContent = "Historique SQLite indisponible. Lance python serveur_historique.py, puis ouvre http://127.0.0.1:8766/";
+      }
+    }
+
+    let dernierStatut = "";
+    let dernierePorte = "";
+    let dernierMouv = "";
+
+    const client = mqtt.connect("wss://broker.hivemq.com:8884/mqtt", {
+      clientId: "web-equipe9-" + Math.random().toString(16).slice(2, 8),
+      clean: true,
+      reconnectPeriod: 3000
+    });
+
+    client.on("connect", () => {
+      el("dot").classList.add("on");
+      el("lien").textContent = "Connecté au broker";
+      el("btnArmer").disabled = false;
+      el("btnDesarmer").disabled = false;
+      client.subscribe([T_ETAT, T_MESURES]);
+    });
+    client.on("close", () => {
+      el("dot").classList.remove("on");
+      el("lien").textContent = "Déconnecté";
+      el("btnArmer").disabled = true;
+      el("btnDesarmer").disabled = true;
+    });
+    client.on("message", (topic, payload) => {
+      let data = {};
+      try { data = JSON.parse(payload.toString()); } catch { return; }
+
+      if (topic === T_ETAT && data.statut) {
+        el("statut").textContent = libelle[data.statut] || data.statut;
+        el("statut").className = "statut " + data.statut;
+        if (data.evenement) el("evenement").textContent = data.evenement.replaceAll("_", " ");
+        if (data.statut !== dernierStatut) {
+          dernierStatut = data.statut;
+          chargerHistorique();
+        }
+      }
+
+      if (topic === T_MESURES) {
+        if (data.porte) {
+          const ouverte = data.porte === "ouverte";
+          el("porte").textContent = ouverte ? "Ouverte" : "Fermée";
+          if (data.porte !== dernierePorte) {
+            dernierePorte = data.porte;
+            if (dernierePorte) chargerHistorique();
+          }
+        }
+        if (data.mouvement) {
+          const detecte = data.mouvement === "detecte";
+          el("mouvement").textContent = detecte ? "Détecté" : "Aucun";
+          if (data.mouvement !== dernierMouv) {
+            dernierMouv = data.mouvement;
+            if (dernierMouv) chargerHistorique();
+          }
+        }
+      }
+    });
+
+    function commander(action) {
+      client.publish(T_COMMANDE, JSON.stringify({ action }));
+      setTimeout(chargerHistorique, 400);
+    }
+    el("btnArmer").onclick = () => commander("armer");
+    el("btnDesarmer").onclick = () => commander("desarmer");
+    chargerHistorique();
+    setInterval(chargerHistorique, 2000);
+  </script>
+</body>
+</html>

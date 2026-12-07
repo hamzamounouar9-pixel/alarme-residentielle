@@ -1,0 +1,33 @@
+IoT MQTT Panel — équipe 9
+Broker : broker.hivemq.com
+Port   : 1883
+SSL    : non
+
+1. Texte (état)
+   S'abonner à : college-universel/equipe9/etat
+   JSON path   : statut
+
+2. Texte (porte)
+   S'abonner à : college-universel/equipe9/mesures
+   JSON path   : porte
+
+3. Texte (mouvement)
+   S'abonner à : college-universel/equipe9/mesures
+   JSON path   : mouvement
+
+4. Bouton Armer
+   Publier sur : college-universel/equipe9/commande
+   Message     : {"action":"armer"}
+
+5. Bouton Désarmer
+   Publier sur : college-universel/equipe9/commande
+   Message     : {"action":"desarmer"}
+
+6. Alerte
+   S'abonner à : college-universel/equipe9/etat
+   Condition   : le texte contient "alerte"
+   Couleur     : rouge, notification activée
+
+La page web (web/index.html) est abonnée aux mêmes sujets.
+Une commande du téléphone est republée par l'ESP32 sur le sujet etat,
+donc le tableau web se met à jour tout seul.

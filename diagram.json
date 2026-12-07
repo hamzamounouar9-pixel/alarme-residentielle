@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "author": "Equipe 9 — Hamza, Fortune, Marouane",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 57.6,
+      "left": 4.84,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "pir1",
+      "top": -200.4,
+      "left": 168.9,
+      "attrs": { "delayTime": "5" }
+    },
+    {
+      "type": "wokwi-slide-switch",
+      "id": "porte",
+      "top": -39.6,
+      "left": 336.4,
+      "attrs": { "bounce": "0" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledR",
+      "top": -32.4,
+      "left": -207.4,
+      "attrs": { "color": "red", "label": "Arme" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rR",
+      "top": 4.75,
+      "left": -144,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "ledV",
+      "top": 73.2,
+      "left": -207.4,
+      "attrs": { "color": "green", "label": "Desarme" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "rV",
+      "top": 110.35,
+      "left": -144,
+      "attrs": { "value": "220" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": 220.8,
+      "left": -196.2,
+      "attrs": { "volume": "0.2" }
+    },
+    {
+      "type": "wokwi-membrane-keypad",
+      "id": "keypad1",
+      "top": 360,
+      "left": 67.2,
+      "attrs": {}
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "pir1:VCC", "esp:3V3", "red", [ "v19.2", "h-134.4" ] ],
+    [ "pir1:GND", "esp:GND.2", "black", [ "h67.2", "v355.2" ] ],
+    [ "pir1:OUT", "esp:27", "yellow", [ "h-19.2", "v278.4" ] ],
+
+    [ "porte:2", "esp:GND.1", "black", [ "v86.4", "h-268.8" ] ],
+    [ "porte:1", "esp:14", "green", [ "v48", "h-192" ] ],
+
+    [ "ledR:A", "rR:1", "red", [ "v0" ] ],
+    [ "rR:2", "esp:26", "red", [ "h48", "v96" ] ],
+    [ "ledR:C", "esp:GND.1", "black", [ "h-19.2", "v192" ] ],
+
+    [ "ledV:A", "rV:1", "green", [ "v0" ] ],
+    [ "rV:2", "esp:33", "green", [ "h57.6", "v38.4" ] ],
+    [ "ledV:C", "esp:GND.1", "black", [ "h-9.6", "v96" ] ],
+
+    [ "bz1:2", "esp:25", "orange", [ "h86.4", "v-48" ] ],
+    [ "bz1:1", "esp:GND.2", "black", [ "h48", "v-19.2" ] ],
+
+    [ "keypad1:R1", "esp:13", "purple", [ "v-19.2", "h-48" ] ],
+    [ "keypad1:R2", "esp:21", "purple", [ "v0", "h-38.4" ] ],
+    [ "keypad1:R3", "esp:22", "purple", [ "v19.2", "h-28.8" ] ],
+    [ "keypad1:R4", "esp:23", "purple", [ "v38.4", "h-19.2" ] ],
+    [ "keypad1:C1", "esp:19", "blue", [ "v-28.8", "h86.4" ] ],
+    [ "keypad1:C2", "esp:18", "blue", [ "v-9.6", "h96" ] ],
+    [ "keypad1:C3", "esp:5", "blue", [ "v9.6", "h105.6" ] ],
+    [ "keypad1:C4", "esp:17", "blue", [ "v28.8", "h115.2" ] ]
+  ],
+  "dependencies": {},
+  "serialMonitor": {
+    "display": "terminal",
+    "baudRate": 115200
+  }
+}
