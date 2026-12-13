@@ -221,7 +221,7 @@ class Handler(SimpleHTTPRequestHandler):
                 )
             })
             return
-        if url.path == "/api/dernier":
+        if url.path in ("/api/dernier", "/api/derniere", "/api/etat"):
             self._json(dernier())
             return
         super().do_GET()
