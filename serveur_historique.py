@@ -13,6 +13,7 @@ import threading
 from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import paho.mqtt.client as mqtt
 
@@ -137,20 +138,48 @@ def traiter(sujet, payload):
             db.commit()
 
 
-def historique(heures=24, limite=300):
-    depuis = (datetime.now().astimezone() - timedelta(hours=heures)).isoformat(timespec="seconds")
+def historique(debut=None, fin=None, limite=300):
+    if not debut:
+        debut = (datetime.now().astimezone() - timedelta(hours=24)).isoformat(timespec="seconds")
+    sql = """
+        SELECT id, horodatage, sujet, categorie, resume, payload
+        FROM evenements
+        WHERE horodatage >= ?
+    """
+    params = [debut]
+    if fin:
+        sql += " AND horodatage <= ?"
+        params.append(fin)
+    sql += " ORDER BY id DESC LIMIT ?"
+    params.append(limite)
     with verrou:
-        lignes = db.execute(
+        lignes = db.execute(sql, params).fetchall()
+    return [dict(ligne) for ligne in lignes]
+
+
+def dernier():
+    with verrou:
+        etat = db.execute(
             """
             SELECT id, horodatage, sujet, categorie, resume, payload
             FROM evenements
-            WHERE horodatage >= ?
+            WHERE categorie = 'etat'
             ORDER BY id DESC
-            LIMIT ?
-            """,
-            (depuis, limite),
-        ).fetchall()
-    return [dict(ligne) for ligne in lignes]
+            LIMIT 1
+            """
+        ).fetchone()
+        mesure = db.execute(
+            """
+            SELECT id, horodatage, porte, mouvement, payload
+            FROM mesures
+            ORDER BY id DESC
+            LIMIT 1
+            """
+        ).fetchone()
+    return {
+        "etat": dict(etat) if etat else None,
+        "mesure": dict(mesure) if mesure else None,
+    }
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -171,17 +200,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
         self.end_headers()
 
+    def _json(self, obj):
+        corps = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Cache-Control", "no-store")
+        self._cors()
+        self.end_headers()
+        self.wfile.write(corps)
+
     def do_GET(self):
-        if self.path.split("?", 1)[0] == "/api/historique":
-            corps = json.dumps({"evenements": historique()}, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-            self.send_header("Content-Length", str(len(corps)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Alarme-Db", "sqlite")
-            self._cors()
-            self.end_headers()
-            self.wfile.write(corps)
+        url = urlparse(self.path)
+        params = parse_qs(url.query)
+        if url.path == "/api/historique":
+            self._json({
+                "evenements": historique(
+                    params.get("debut", [None])[0],
+                    params.get("fin", [None])[0],
+                )
+            })
+            return
+        if url.path == "/api/dernier":
+            self._json(dernier())
             return
         super().do_GET()
 
